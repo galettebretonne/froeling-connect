@@ -1,0 +1,140 @@
+{
+  "__inputs": [
+    {
+      "name": "INFLUXDB_DS",
+      "label": "InfluxDB Data Source",
+      "description": "Your InfluxDB data source",
+      "type": "datasource",
+      "pluginId": "influxdb"
+    }
+  ],
+  "__requires": [
+    { "type": "datasource", "id": "influxdb", "name": "InfluxDB", "version": "1.0.0" },
+    { "type": "panel", "id": "timeseries", "name": "Time series", "version": "" },
+    { "type": "panel", "id": "stat", "name": "Stat", "version": "" },
+    { "type": "panel", "id": "table", "name": "Table", "version": "" }
+  ],
+  "title": "Fr\u00f6ling Chaudière",
+  "tags": ["froeling", "boiler"],
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "auto",
+  "time": { "from": "now-6h", "to": "now" },
+  "timepicker": {},
+  "templating": {
+    "list": [
+      {
+        "name": "component",
+        "type": "query",
+        "query": "from(bucket: \"boiler\") |> range(start: -1h) |> keep(columns: [\"component_name\"]) |> distinct(column: \"component_name\")",
+        "datasource": { "type": "influxdb", "uid": "${INFLUXDB_DS}" },
+        "refresh": 1,
+        "includeAll": true,
+        "multi": true,
+        "label": "Composant",
+        "current": { "selected": true, "text": "All", "value": ["$__all"] }
+      },
+      {
+        "name": "parameter",
+        "type": "query",
+        "query": "from(bucket: \"boiler\") |> range(start: -1h) |> keep(columns: [\"parameter_name\"]) |> distinct(column: \"parameter_name\")",
+        "datasource": { "type": "influxdb", "uid": "${INFLUXDB_DS}" },
+        "refresh": 1,
+        "includeAll": true,
+        "multi": true,
+        "label": "Paramètre",
+        "current": { "selected": true, "text": "All", "value": ["$__all"] }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Dernières valeurs",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "influxdb", "uid": "${INFLUXDB_DS}" },
+      "options": {
+        "orientation": "auto",
+        "reduceOptions": { "values": false, "calcs": ["lastNotNull"] },
+        "textMode": "auto",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "displayMode": "list" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "value" },
+            "properties": [
+              { "id": "displayName", "value": "Valeur" },
+              { "id": "unit", "value": "none" }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "query": "from(bucket: \"boiler\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_field\"] == \"value\") |> filter(fn: (r) => r[\"_measurement\"] == \"boiler\") |> aggregateWindow(every: 1m, fn: last) |> pivot(rowKey:[\"_time\"], columnKey: [\"component_name\", \"parameter_name\"], valueColumn: \"_value\") |> last()",
+          "datasource": { "type": "influxdb", "uid": "${INFLUXDB_DS}" }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Valeurs numériques",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 8 },
+      "datasource": { "type": "influxdb", "uid": "${INFLUXDB_DS}" },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["last", "min", "max", "mean"] },
+        "tooltip": { "mode": "multi" }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "lineInterpolation": "linear", "showPoints": "never" },
+          "color": { "mode": "palette-classic" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] },
+          "unit": "none"
+        }
+      },
+      "targets": [
+        {
+          "query": "from(bucket: \"boiler\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_field\"] == \"value\") |> filter(fn: (r) => r[\"_measurement\"] == \"boiler\") |> filter(fn: (r) => if \"${component}\" == \"$__all\" then true else contains(value: \"${component}\", set: [r.component_name])) |> filter(fn: (r) => if \"${parameter}\" == \"$__all\" then true else contains(value: \"${parameter}\", set: [r.parameter_name])) |> aggregateWindow(every: 1m, fn: last) |> pivot(rowKey:[\"_time\"], columnKey: [\"component_name\", \"parameter_name\"], valueColumn: \"_value\")",
+          "datasource": { "type": "influxdb", "uid": "${INFLUXDB_DS}" }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Tous les paramètres (dernières valeurs)",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 20 },
+      "datasource": { "type": "influxdb", "uid": "${INFLUXDB_DS}" },
+      "options": {
+        "sortBy": [{ "displayName": "Composant", "desc": false }]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "align": "auto" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        }
+      },
+      "targets": [
+        {
+          "query": "from(bucket: \"boiler\") |> range(start: -1m) |> filter(fn: (r) => r[\"_measurement\"] == \"boiler\") |> filter(fn: (r) => r[\"_field\"] == \"value\" or r[\"_field\"] == \"value_string\") |> last() |> pivot(rowKey: [\"component_name\", \"parameter_name\", \"unit\"], columnKey: [\"_field\"], valueColumn: \"_value\") |> map(fn: (r) => ({r with _value: if exists r.value then r.value else r.value_string})) |> group() |> sort(columns: [\"component_name\", \"parameter_name\"])",
+          "datasource": { "type": "influxdb", "uid": "${INFLUXDB_DS}" }
+        }
+      ]
+    }
+  ]
+}

@@ -12,6 +12,8 @@ authors = [
 
 dependencies = [
   "aiohttp>=3",
+  "influxdb-client>=1.36",
+  "python-dotenv>=1",
 ]
 
 classifiers = [
@@ -63,6 +65,7 @@ packages = ["src/froeling"]
 [tool.hatch.envs.dev]
 dependencies = [
   "python-dotenv",
+  "influxdb-client>=1.36",
   "pre-commit",
   "mypy",
   "ruff",

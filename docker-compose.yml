@@ -1,0 +1,79 @@
+services:
+  influxdb:
+    image: influxdb:2
+    container_name: froeling-influxdb
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_INIT_USERNAME:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_INIT_PASSWORD:-admin1234}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN}
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: froeling-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - influxdb
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      INFLUXDB_ORG: ${INFLUXDB_ORG}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET}
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        cat > /etc/grafana/provisioning/datasources/influxdb.yaml << ENDCONFIG
+        apiVersion: 1
+        datasources:
+          - name: InfluxDB
+            type: influxdb
+            access: proxy
+            url: http://influxdb:8086
+            isDefault: true
+            jsonData:
+              version: Flux
+              organization: $INFLUXDB_ORG
+              defaultBucket: $INFLUXDB_BUCKET
+              tlsSkipVerify: true
+            secureJsonData:
+              token: $INFLUXDB_TOKEN
+        ENDCONFIG
+        exec /run.sh
+
+  collector:
+    build: .
+    container_name: froeling-collector
+    restart: unless-stopped
+    depends_on:
+      - influxdb
+    environment:
+      FROELING_USERNAME: ${FROELING_USERNAME}
+      FROELING_PASSWORD: ${FROELING_PASSWORD}
+      FROELING_TOKEN: ${FROELING_TOKEN:-}
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN}
+      INFLUXDB_ORG: ${INFLUXDB_ORG}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET}
+      COLLECTOR_INTERVAL: ${COLLECTOR_INTERVAL:-300}
+      PYTHONUNBUFFERED: 1
+
+volumes:
+  influxdb-data:
+  influxdb-config:
+  grafana-data:
+  grafana-config:
